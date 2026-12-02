@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Equity Volatility Surface Builder — Bayer AG (BAYN.DE) Pedagogical Workbench</title>
+  <meta
+    name="description"
+    content="Interactive pedagogical workbench showing how financial software builds a 3D implied volatility surface from public Eurex option prices on Bayer AG (BAYN.DE)."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Semantic Header -->
+    <header class="top-header">
+      <div class="brand-block">
+        <div class="brand-eyebrow">Derivatives Software Support Training · Pedagogical Workbench</div>
+        <h1>How Software Builds an Equity Volatility Surface</h1>
+        <p class="header-subtitle">
+          Trace the real calculation pipeline—from public <strong>Bayer AG</strong> option quotes in Euros to
+          Black-76 implied volatility inversion, SVI smile calibration, and a live 3D pricing grid. Adjust
+          every market and solver parameter to see why surfaces shift, kink, or flag arbitrage warnings.
+        </p>
+      </div>
+
+      <div class="header-meta-actions">
+        <div class="market-badge-strip" aria-label="Underlying Market Snapshot">
+          <span class="ticker-tag">BAYN.DE / Eurex BAY</span>
+          <span>ISIN <strong>DE000BAY0017</strong></span>
+          <span class="sep">|</span>
+          <span>Spot <strong id="hdr-spot">€54.32</strong></span>
+          <span class="sep">|</span>
+          <span>Open Int. <strong id="hdr-oi">996,477</strong></span>
+          <span class="sep">|</span>
+          <span>Eurex Close <strong id="hdr-date">2026-12-01</strong></span>
+        </div>
+        <button type="button" id="btn-theme-toggle" class="btn-secondary">
+          Dark Slate Theme
+        </button>
+      </div>
+    </header>
+
+    <!-- Section 1: 5-Stage Software Pipeline Walkthrough -->
+    <section class="pipeline-section" aria-labelledby="heading-pipeline">
+      <div class="section-label-row">
+        <h2 id="heading-pipeline">Inside the Calculation Engine: The 5-Stage Pipeline</h2>
+        <span class="section-hint">Click any stage below to inspect what the software computes and highlight its controls</span>
+      </div>
+
+      <div id="pipeline-stepper" class="pipeline-steps" role="tablist"></div>
+
+      <div class="pipeline-explainer" aria-live="polite">
+        <div class="explainer-main">
+          <strong id="explainer-headline"></strong>
+          <p id="explainer-body"></p>
+        </div>
+        <div class="explainer-formula">
+          <span id="explainer-formula-label" class="formula-label"></span>
+          <div id="explainer-formula-text"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: One-Click Support Ticket Simulator -->
+    <section class="scenarios-bar" aria-label="Support Ticket Simulator Presets">
+      <span class="scenarios-title">Simulate Support Tickets:</span>
+      <button type="button" id="btn-scen-baseline" class="scenario-btn active" data-scenario="baseline">
+        Clean Production Build
+      </button>
+      <button type="button" id="btn-scen-div" class="scenario-btn" data-scenario="dividend_cliff">
+        Ticket #1: Wrong Dividend (ATM Cliff)
+      </button>
+      <button type="button" id="btn-scen-amer" class="scenario-btn" data-scenario="american_puts">
+        Ticket #2: ITM American Put Trap
+      </button>
+      <button type="button" id="btn-scen-stale" class="scenario-btn" data-scenario="stale_ticks">
+        Ticket #3: Stale Last Trades &amp; Arbitrage
+      </button>
+      <button type="button" id="btn-scen-spot" class="scenario-btn" data-scenario="spot_desync">
+        Ticket #4: Lagged Spot Feed (+4.6%)
+      </button>
+    </section>
+
+    <!-- Section 3: Main Two-Column Interactive Workbench -->
+    <main class="workbench-grid">
+      <!-- Left Column: Parameter Controls -->
+      <aside class="controls-panel" aria-labelledby="heading-controls">
+        <div class="controls-header">
+          <h2 id="heading-controls">Surface Parameters</h2>
+          <button type="button" id="btn-reset-params" class="btn-secondary">Reset Defaults</button>
+        </div>
+
+        <!-- Group A: Underlying & Forward -->
+        <div id="group-carry" class="control-group">
+          <h3 class="group-heading">1. Underlying &amp; Forward Carry</h3>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-spot">Bayer Spot Price (S)</label>
+              <span id="val-spot" class="param-readout">€54.32</span>
+            </div>
+            <input type="range" id="input-spot" min="48.00" max="61.00" step="0.05" value="54.32" />
+            <p class="param-note">
+              Must match the exact timestamp of option quotes. Moving S while quotes stay fixed simulates an unsynchronized spot feed.
+            </p>
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-rate">EUR Risk-Free Rate (r)</label>
+              <span id="val-rate" class="param-readout">2.65%</span>
+            </div>
+            <input type="range" id="input-rate" min="-1.00" max="7.00" step="0.05" value="2.65" />
+            <p class="param-note">
+              Higher interest rates raise Forward F(T), lowering Call implied vols and raising Put implied vols.
+            </p>
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-div-yield">Continuous Yield / Repo (q)</label>
+              <span id="val-div-yield" class="param-readout">0.20%</span>
+            </div>
+            <input type="range" id="input-div-yield" min="0.00" max="7.00" step="0.05" value="0.20" />
+            <p class="param-note">
+              Expected dividend + stock-borrow rate. Overstating q pushes F(T) down and creates a step between Puts and Calls at ATM.
+            </p>
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-discrete-div">Annual May Cash Dividend</label>
+              <span id="val-discrete-div" class="param-readout">€0.11</span>
+            </div>
+            <input type="range" id="input-discrete-div" min="0.00" max="2.50" step="0.05" value="0.11" />
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="select-forward-mode">Forward Calculation Mode</label>
+            </div>
+            <select id="select-forward-mode" class="param-select">
+              <option value="carry">Model Carry: (S − PV_div)·exp((r−q)T)</option>
+              <option value="implied">Put-Call Parity Implied Forward</option>
+            </select>
+            <p class="param-note">
+              "Implied Forward" infers F(T) directly from ATM Calls &amp; Puts, auto-correcting bad dividend/repo inputs.
+            </p>
+          </div>
+        </div>
+
+        <!-- Group B: Filtering & Wing Selection -->
+        <div id="group-filter" class="control-group">
+          <h3 class="group-heading">2. Quote Filtering &amp; Wing Rule</h3>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="select-wing-rule">Option Wing Selection</label>
+            </div>
+            <select id="select-wing-rule" class="param-select">
+              <option value="otm">OTM Liquid Wing (Puts K&lt;F, Calls K≥F)</option>
+              <option value="calls">Calls Only Across All Strikes</option>
+              <option value="puts">Puts Only (Shows American ITM Bias)</option>
+              <option value="blend">Smooth Call / Put Blend</option>
+            </select>
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="select-price-source">Input Price Source</label>
+            </div>
+            <select id="select-price-source" class="param-select">
+              <option value="settle">Eurex Official Daily Settlement</option>
+              <option value="last_mixed">Include Intraday Last Trades (Stale Mix)</option>
+            </select>
+            <p class="param-note">
+              Intraday "Last" prints executed earlier in the day desync from closing Spot and cause jagged smile dips.
+            </p>
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-min-price">Minimum Option Price Filter</label>
+              <span id="val-min-price" class="param-readout">€0.08</span>
+            </div>
+            <input type="range" id="input-min-price" min="0.00" max="0.60" step="0.01" value="0.08" />
+            <p class="param-note">
+              Strips deep-OTM "tick dust" where €0.01 minimum tick rounding distorts implied volatility.
+            </p>
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-min-oi">Minimum Open Interest</label>
+              <span id="val-min-oi" class="param-readout">0 contracts</span>
+            </div>
+            <input type="range" id="input-min-oi" min="0" max="1000" step="25" value="0" />
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="select-weight-scheme">Calibration Quote Weighting</label>
+            </div>
+            <select id="select-weight-scheme" class="param-select">
+              <option value="vega">Black-76 Vega Weighting (Standard)</option>
+              <option value="oi">Log Open-Interest Weighting</option>
+              <option value="equal">Equal Vol-Space Weighting</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Group C: Model & SVI Geometry Sandbox -->
+        <div id="group-model" class="control-group">
+          <h3 class="group-heading">3. Surface Model &amp; Shape Controls</h3>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="select-fit-method">Strike Smile Calibration</label>
+            </div>
+            <select id="select-fit-method" class="param-select">
+              <option value="svi">SVI Parametric (Gatheral 5-Param)</option>
+              <option value="kernel">Local-Linear Kernel Smoothing</option>
+              <option value="raw">Raw Piecewise Linear (Unsmoothed)</option>
+            </select>
+          </div>
+
+          <div id="field-bandwidth" class="param-field" style="display: none">
+            <div class="param-label-row">
+              <label for="input-bandwidth">Kernel Smoothing Bandwidth (h)</label>
+              <span id="val-bandwidth" class="param-readout">0.11</span>
+            </div>
+            <input type="range" id="input-bandwidth" min="0.03" max="0.35" step="0.01" value="0.11" />
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="select-time-interp">Maturity Interpolation Rule</label>
+            </div>
+            <select id="select-time-interp" class="param-select">
+              <option value="total_variance">Total Variance w = σ²T (Forward Moneyness)</option>
+              <option value="linear_vol">Naive Linear Volatility (Fixed Strike)</option>
+            </select>
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-vol-shift">Parallel ATM Vol Shift</label>
+              <span id="val-vol-shift" class="param-readout">+0.0 pts</span>
+            </div>
+            <input type="range" id="input-vol-shift" min="-10.0" max="10.0" step="0.5" value="0.0" />
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-skew-tilt">Skew Correlation Tilt (Δρ)</label>
+              <span id="val-skew-tilt" class="param-readout">+0.00</span>
+            </div>
+            <input type="range" id="input-skew-tilt" min="-0.50" max="0.60" step="0.02" value="0.00" />
+            <p class="param-note">
+              Negative ρ steepens downside equity put skew; positive Δρ flattens or flips the smile.
+            </p>
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-wing-scale">Wing Steepness Multiplier (b)</label>
+              <span id="val-wing-scale" class="param-readout">1.00x</span>
+            </div>
+            <input type="range" id="input-wing-scale" min="0.30" max="2.20" step="0.05" value="1.00" />
+          </div>
+
+          <div class="param-field">
+            <div class="param-label-row">
+              <label for="input-curv-scale">ATM Smile Curvature (1/s)</label>
+              <span id="val-curv-scale" class="param-readout">1.00x</span>
+            </div>
+            <input type="range" id="input-curv-scale" min="0.40" max="2.50" step="0.05" value="1.00" />
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Column: Diagnostics, 3D Surface & 2D Slices -->
+      <div class="visuals-column">
+        <!-- Live Production KPIs -->
+        <div class="kpi-strip" aria-label="Surface Calibration Metrics">
+          <div class="kpi-card">
+            <span class="kpi-label">Active Bayer Quotes</span>
+            <span id="kpi-quotes" class="kpi-value">—</span>
+            <span id="kpi-quotes-sub" class="kpi-sub">—</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Calibration Fit RMSE</span>
+            <span id="kpi-rmse" class="kpi-value">—</span>
+            <span id="kpi-rmse-sub" class="kpi-sub">—</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">3M ATM Implied Vol</span>
+            <span id="kpi-atm" class="kpi-value">—</span>
+            <span id="kpi-atm-sub" class="kpi-sub">—</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">3M 90%–110% Skew</span>
+            <span id="kpi-skew" class="kpi-value">—</span>
+            <span id="kpi-skew-sub" class="kpi-sub">—</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Static Arbitrage Scan</span>
+            <span id="kpi-arb" class="kpi-value">—</span>
+            <span id="kpi-arb-sub" class="kpi-sub">—</span>
+          </div>
+        </div>
+
+        <!-- Dynamic Plain-English Support Advisories -->
+        <div id="advisory-stack" class="advisory-stack" aria-live="polite"></div>
+
+        <!-- 3D Volatility Surface Card -->
+        <section class="viz-card" aria-labelledby="heading-3d-surface">
+          <div class="viz-toolbar">
+            <div class="viz-title-group">
+              <h3 id="heading-3d-surface">3D Bayer Implied Volatility Surface</h3>
+              <p>Drag to orbit · Scroll to zoom · Amber ribbon marks the inspected expiry slice</p>
+            </div>
+
+            <div class="toolbar-controls">
+              <button type="button" id="cam-iso" class="btn-chip active" data-cam-preset="isometric">
+                3D Skew View
+              </button>
+              <button type="button" id="cam-smile" class="btn-chip" data-cam-preset="smile">
+                Smile Front
+              </button>
+              <button type="button" id="cam-term" class="btn-chip" data-cam-preset="term">
+                Term Side
+              </button>
+              <button type="button" id="cam-top" class="btn-chip" data-cam-preset="top">
+                Top Map
+              </button>
+
+              <select id="select-3d-xaxis" class="inline-select" aria-label="3D X-Axis Coordinate">
+                <option value="strike">X: Strike (€K)</option>
+                <option value="moneyness">X: Moneyness (K/S)</option>
+                <option value="log_moneyness">X: Log-Fwd ln(K/F)</option>
+              </select>
+
+              <select id="select-3d-zaxis" class="inline-select" aria-label="3D Vertical Coordinate">
+                <option value="iv">Z: Implied Vol (%)</option>
+                <option value="variance">Z: Total Var (σ²T)</option>
+              </select>
+
+              <label class="toggle-check">
+                <input type="checkbox" id="chk-show-quotes" checked />
+                Market Pins
+              </label>
+              <label class="toggle-check">
+                <input type="checkbox" id="chk-show-wire" checked />
+                Mesh
+              </label>
+            </div>
+          </div>
+
+          <div class="canvas-3d-stage">
+            <canvas id="canvas-surface-3d" aria-label="Interactive 3D Volatility Surface Canvas"></canvas>
+            <div id="tooltip-surface-3d" class="surface-tooltip"></div>
+          </div>
+
+          <div class="surface-footer-bar">
+            <div class="color-ramp-legend">
+              <span>Low Vol</span>
+              <span class="ramp-bar"></span>
+              <span>High Downside Skew</span>
+            </div>
+            <span>
+              Dots &amp; vertical stems show real Eurex market quotes and calibration residuals; crimson tiles mark static arbitrage violations.
+            </span>
+          </div>
+        </section>
+
+        <!-- Synchronized 2D Analytical Slices -->
+        <div class="slices-2d-grid">
+          <!-- 2D Volatility Smile Card -->
+          <section class="viz-card" aria-labelledby="heading-2d-smile">
+            <div class="viz-toolbar">
+              <div class="viz-title-group">
+                <h3 id="heading-2d-smile">2D Strike Smile &amp; Put-Call Alignment</h3>
+                <p>Compare raw Call &amp; Put IVs against selected calibration points</p>
+              </div>
+              <select id="select-expiry-slice" class="inline-select" aria-label="Select Bayer Expiration"></select>
+            </div>
+
+            <div class="chart-2d-stage">
+              <canvas id="canvas-smile-2d"></canvas>
+            </div>
+
+            <div class="legend-inline">
+              <span class="legend-item">
+                <span class="dot-swatch" style="background: #f59e0b"></span> Selected Quote
+              </span>
+              <span class="legend-item">
+                <span class="dot-swatch" style="border: 2px solid #0284c7; background: transparent"></span> Raw Call IV
+              </span>
+              <span class="legend-item">
+                <span class="dot-swatch" style="border: 2px solid #e11d48; background: transparent"></span> Raw Put IV
+              </span>
+              <span class="legend-item">
+                <span class="dot-swatch" style="background: #0f766e"></span> Fitted Curve
+              </span>
+            </div>
+
+            <div id="smile-slice-readout" class="svi-readout-bar"></div>
+          </section>
+
+          <!-- 2D Term Structure / Total Variance Card -->
+          <section class="viz-card" aria-labelledby="heading-2d-term">
+            <div class="viz-toolbar">
+              <div class="viz-title-group">
+                <h3 id="heading-2d-term">Term Structure &amp; Calendar Variance</h3>
+                <p>Inspect maturity events (Jun 2027 bump) and slice non-crossing</p>
+              </div>
+              <select id="select-term-mode" class="inline-select" aria-label="Select Term Chart View">
+                <option value="term_vol">Vol Term Structure (90% / ATM / 110%)</option>
+                <option value="total_var">Total Variance Fan w(k) = σ²T</option>
+              </select>
+            </div>
+
+            <div class="chart-2d-stage">
+              <canvas id="canvas-term-2d"></canvas>
+            </div>
+
+            <div class="legend-inline">
+              <span class="legend-item">
+                <span class="dot-swatch" style="background: #e11d48"></span> 90% OTM Put
+              </span>
+              <span class="legend-item">
+                <span class="dot-swatch" style="background: #0f766e"></span> 100% ATM
+              </span>
+              <span class="legend-item">
+                <span class="dot-swatch" style="background: #0284c7"></span> 110% OTM Call
+              </span>
+              <span class="legend-item">
+                Notice Bayer’s Jun 2027 event hump driven by AGM/litigation calendar risk.
+              </span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- Section 4: Raw Bayer Eurex Option Chain & Solver Inspector -->
+    <section class="bottom-section" aria-labelledby="heading-chain-table">
+      <div class="viz-toolbar">
+        <div class="viz-title-group">
+          <h2 id="heading-chain-table" style="margin: 0; font-size: 1.02rem">
+            Bayer AG Public Option Chain &amp; Implied Vol Solver Trace
+          </h2>
+          <p>
+            Every Eurex strike for the chosen expiration—showing € prices, Open Interest, inverted Call/Put implied volatilities, Vega weights, and exact filter decisions (* denotes intraday Last print).
+          </p>
+        </div>
+
+        <div class="toolbar-controls">
+          <select id="select-chain-slice" class="inline-select" aria-label="Option Chain Expiration"></select>
+          <select id="select-chain-filter" class="inline-select" aria-label="Filter Option Chain Rows">
+            <option value="all">Show All Listed Strikes</option>
+            <option value="selected">Selected Quotes Only</option>
+            <option value="rejected">Filtered Out Quotes Only</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Strike K</th>
+              <th>K / Spot</th>
+              <th>Call €</th>
+              <th>Call OI</th>
+              <th>Call IV</th>
+              <th>Put €</th>
+              <th>Put OI</th>
+              <th>Put IV</th>
+              <th>Vega (1pt)</th>
+              <th>Surface IV</th>
+              <th>Residual</th>
+              <th>Pipeline Status</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-option-chain"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 5: Support Engineer Diagnostic Reference -->
+    <section class="bottom-section" aria-labelledby="heading-support-guide">
+      <div class="section-label-row">
+        <h2 id="heading-support-guide">Support Engineer’s Troubleshooting Cheat-Sheet</h2>
+        <span class="section-hint">Quick diagnostic mapping from user-reported surface symptoms to software parameters</span>
+      </div>
+
+      <div style="overflow-x: auto">
+        <table class="guide-table">
+          <thead>
+            <tr>
+              <th>Reported Symptom</th>
+              <th>Influencing Parameter(s)</th>
+              <th>Software / Financial Root Cause</th>
+              <th>Standard Support Resolution</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Sharp step or cliff right at ATM</strong></td>
+              <td>Dividend Yield <code>q</code>, Cash Divs, Rate <code>r</code>, Forward Mode</td>
+              <td>
+                Model Forward <code>F(T)</code> disagrees with the market’s Put-Call Parity forward. OTM Puts (<code>K &lt; F</code>) and OTM Calls (<code>K ≥ F</code>) invert to mismatched implied volatilities at the handover strike.
+              </td>
+              <td>
+                Verify corporate dividend schedule and EUR discount curve, or enable <strong>Put-Call Parity Implied Forward</strong>.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>High-strike wing curls up Steeply</strong></td>
+              <td>Wing Selection Rule (<code>Puts Only</code> vs <code>OTM</code>)</td>
+              <td>
+                Single-stock Eurex options on Bayer are <strong>American-style</strong>. Deep ITM Puts carry early-exercise interest value; inverting them with a European Black-76 solver overstates implied volatility.
+              </td>
+              <td>
+                Use <strong>OTM Liquid Wing</strong> (Calls for <code>K ≥ F</code>) or enable an American binomial/PDE de-Americanizer.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Jagged V-spikes &amp; Butterfly Arbitrage flags</strong></td>
+              <td>Price Source (<code>Last</code> vs <code>Settle/Mid</code>), Min Price Filter, Fit Method</td>
+              <td>
+                Stale intraday <code>Last</code> trades occurred at a different underlying stock price, or €0.01 minimum tick rounding on deep-OTM options exploded into multi-percent vol noise.
+              </td>
+              <td>
+                Switch from <code>Last</code> to synchronous <strong>Mid / Official Settlement</strong>, raise <strong>Min Option Price</strong> (≥ €0.05–€0.10), and fit with <strong>Vega-Weighted SVI</strong>.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>“Below Intrinsic” errors across near-ATM strikes</strong></td>
+              <td>Underlying Spot Price <code>S</code> synchronization</td>
+              <td>
+                Underlying equity feed jumped (or froze) while option quotes came from an earlier/later snapshot, making option prices appear cheaper than intrinsic value <code>max(0, F − K)</code>.
+              </td>
+              <td>
+                Align option chain and Xetra underlying spot timestamps, or compute a synthetic spot/forward directly from ATM option pairs.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Term structure hump &amp; Calendar warnings</strong></td>
+              <td>Maturity Interpolation (<code>Total Variance</code> vs <code>Linear Vol</code>)</td>
+              <td>
+                Scheduled binary events (Bayer AGM dividend window, pharma trial readouts, or litigation rulings) elevate implied vol on specific tenors (e.g. Jun 2027), causing front vol to exceed quieter later tenors.
+              </td>
+              <td>
+                Interpolate in <strong>Total Variance <code>w = σ²T</code></strong> along forward moneyness and check whether total variance remains non-decreasing across event dates.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="page-footer">
+      <div>
+        Data Source: Public option settlement &amp; open interest statistics for
+        <a href="https://www.eurex.com/ex-en/markets/equ/equ-opt/options/Bayer-948466" target="_blank" rel="noopener">
+          Bayer AG (BAY / DE000BAY0017) on Eurex Exchange
+        </a>.
+      </div>
+      <div>
+        Built for pedagogical training · Refreshable via <code>python3 scripts/fetch_bayer_eurex.py</code>
+      </div>
+    </footer>
+  </div>
+
+  <script src="js/bayer-data.js"></script>
+  <script src="js/vol-engine.js"></script>
+  <script src="js/surface-3d.js"></script>
+  <script src="js/charts-2d.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
